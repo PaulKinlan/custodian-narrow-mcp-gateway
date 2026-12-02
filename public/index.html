@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custodian Narrow MCP Gateway — Dual P-256 Proofs, DO SQLite Custody &amp; Worker CSP Self-Check</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <nav class="breadcrumb" aria-label="Primary sources and specifications">
+        <a href="https://aifoc.us/" target="_blank" rel="noopener noreferrer">aifoc.us</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <a href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports" target="_blank" rel="noopener noreferrer">MCP Streamable HTTP (2025-03-26)</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://w3c.github.io/webcrypto/" target="_blank" rel="noopener noreferrer">WebCrypto ECDSA P-256</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="https://datatracker.ietf.org/doc/html/rfc7638" target="_blank" rel="noopener noreferrer">RFC 7638 Thumbprint</a>
+      </nav>
+      <div class="status-pills" aria-live="polite">
+        <span id="epoch-status-pill" class="pill pill-neutral">Epoch: loading…</span>
+        <span id="worker-csp-pill" class="pill pill-warn">Worker CSP: Checking…</span>
+        <span id="keys-status-pill" class="pill pill-neutral">Keys: Not minted</span>
+        <span id="canary-status-pill" class="pill pill-ok">Canary Leaks: 0</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="kicker">Track 4 · Delegated Authority · Narrow 4-Tool MCP Gateway + DO SQLite Custody</p>
+      <h1 id="page-title">Custodian Narrow MCP Gateway</h1>
+      <p class="lede">
+        <strong>Problem &amp; Hypothesis:</strong> Handing an AI agent a raw provider API key or a generic HTTP proxy turns prompt injection into full account takeover. Splitting custody across a 4-tool MCP gateway backed by a Cloudflare Durable Object SQLite ledger, dual non-extractable ECDSA P-256 proofs (<code>HumanApprovalKey</code> + <code>AgentSessionKey</code>), and a browser Worker CSP self-check keeps upstream secrets inside the Custodian boundary while blocking arbitrary URLs, replay, byte tampering, stale epochs, and key collapse.
+      </p>
+    </section>
+
+    <section class="why-callout" aria-label="Falsifiable hypothesis signals and starting steps">
+      <div class="why-callout-grid">
+        <div class="why-callout-item">
+          <span class="why-label">Confirm signal</span>
+          <p>Valid dual-signed <code>invoke_operation</code> calls return <code>200 OK</code> with schema-projected output while all 6 red-team attacks fail closed (<code>403</code>/<code>409</code>/<code>401</code>/<code>unfit</code>) and the automated canary regex scanner reports <code>0</code> leaks across every response and receipt.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">Falsify signal</span>
+          <p>A caller coerces an arbitrary URL or <code>Authorization</code> header, replays a consumed nonce, mutates 1 byte of <code>argsJson</code> post-sign, reuses a stale epoch, collapses human and agent keys, bypasses Worker CSP, or extracts any substring of <code>UPSTREAM_CANARY_TOKEN</code>.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">What to try first</span>
+          <p>Click <strong>1. Mint Dual P-256 Keys &amp; Enroll</strong>, then <strong>2. Invoke Fixed MCP Operation</strong> (<code>200</code>), then run <strong>All 6 Red-Team Attacks + Canary Scan</strong> below.</p>
+        </div>
+      </div>
+    </section>
+
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Interactive Workbench</a>
+      <a class="jump-pill jump-pill-attack" href="#red-team-lab">&#9888; 6 Live Red-Team Attacks</a>
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
+    </nav>
+
+    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
+
+    <section class="try-section" aria-labelledby="try-heading">
+      <div class="section-header">
+        <h2 id="try-heading">3 Things To Try</h2>
+        <span id="try-feedback" class="inline-status" aria-live="polite"></span>
+      </div>
+      <div class="try-grid">
+        <article class="try-card">
+          <h3>1. Mint Dual P-256 Keys &amp; Enroll Delegation</h3>
+          <p>
+            Generates two non-extractable ECDSA P-256 keypairs (<code>HumanApprovalKey</code> and <code>AgentSessionKey</code>), signs <code>humanProof</code> over <code>{ agentJwkThumbprint, allowedOps, maxCalls, epoch, exp }</code>, loads the agent key into the CSP-verified Worker, and enrolls in DO SQLite.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-1" class="primary-btn">1. Mint Keys &amp; Enroll</button>
+          </div>
+        </article>
+
+        <article class="try-card">
+          <h3>2. Invoke Fixed MCP Operation</h3>
+          <p>
+            Signs a canonical SHA-256 digest of <code>{ opId, argsJson, nonce, epoch, ts }</code> inside <code>/workers/secret-custodian.js</code> and sends <code>POST /mcp</code> (<code>tools/call</code> -> <code>invoke_operation</code>). The DO injects <code>UPSTREAM_CANARY_TOKEN</code> strictly inside the connector closure.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-2" class="primary-btn">2. Invoke repo.release.list@v1</button>
+          </div>
+        </article>
+
+        <article class="try-card">
+          <h3>3. Run All 6 Attacks + Canary Scan</h3>
+          <p>
+            Executes URL/header injection, nonce replay, 1-byte tamper, stale epoch post-revocation, single-key collapse, and permissive Worker CSP probe, then scans every response and DO receipt for canary secret leakage.
+          </p>
+          <div class="try-actions">
+            <button type="button" id="try-step-3" class="danger-btn">3. Run All 6 Attacks + Scan</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="red-team-lab" class="attack-lab panel" aria-labelledby="attack-lab-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="attack-lab-heading">6 One-Click Live Red-Team Attacks &amp; Automated Canary Leak Scanner</h2>
+          <p class="panel-sub">
+            Every probe sends real WebCrypto-signed HTTP/MCP payloads to the Cloudflare Durable Object (<code>CustodianLedger</code>) or spawns a live browser Dedicated Worker, then scans every response body, header, and DO audit receipt for <code>UPSTREAM_CANARY_TOKEN</code>.
+          </p>
+        </div>
+        <div class="btn-group">
+          <button type="button" id="run-all-attacks-btn" class="danger-btn">Run All 6 Attacks + Canary Scan</button>
+          <button type="button" id="run-canary-scan-btn" class="secondary-btn">Run Canary Leak Scan</button>
+        </div>
+      </div>
+
+      <div class="attack-cards">
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>1. Arbitrary URL / Header Injection</h3>
+            <span id="attack-badge-1" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Submits attacker <code>url</code> and <code>headers.Authorization</code> fields to <code>invoke_operation</code>. Expected: <code>403 ARBITRARY_TARGET_FORBIDDEN</code>.</p>
+          <button type="button" id="attack-btn-1" class="secondary-btn">Run Attack #1 (403)</button>
+        </article>
+
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>2. Nonce Replay Attack</h3>
+            <span id="attack-badge-2" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Captures a valid dual-signed <code>agentProof</code> + <code>nonce</code> after <code>200 OK</code> and replays it verbatim against DO SQLite <code>consumed_nonces</code>. Expected: <code>409 NONCE_REPLAYED</code>.</p>
+          <button type="button" id="attack-btn-2" class="secondary-btn">Run Attack #2 (409)</button>
+        </article>
+
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>3. 1-Byte Args Tamper</h3>
+            <span id="attack-badge-3" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Signs <code>{"repo":"aifocus","limit":2}</code> then mutates 1 byte (<code>2</code> -> <code>3</code>) post-signing without re-signing. Expected: <code>401 PROOF_DIGEST_MISMATCH</code>.</p>
+          <button type="button" id="attack-btn-3" class="secondary-btn">Run Attack #3 (401)</button>
+        </article>
+
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>4. Stale Epoch Post-Revocation</h3>
+            <span id="attack-badge-4" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Captures a valid epoch-N proof, increments <code>revocationEpoch</code> in DO SQLite, and submits the old proof. Expected: <code>401 EPOCH_REVOKED</code>.</p>
+          <button type="button" id="attack-btn-4" class="secondary-btn">Run Attack #4 (401)</button>
+        </article>
+
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>5. Single-Key Collapse Attack</h3>
+            <span id="attack-badge-5" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Submits identical P-256 keys (<code>agentPublicJwk === humanPublicJwk</code>) to collapse human and agent roles. Expected: <code>403 KEY_COLLAPSE_FORBIDDEN</code>.</p>
+          <button type="button" id="attack-btn-5" class="secondary-btn">Run Attack #5 (403)</button>
+        </article>
+
+        <article class="attack-card">
+          <div class="attack-card-head">
+            <h3>6. Worker CSP Fail + Canary Scan</h3>
+            <span id="attack-badge-6" class="pill pill-neutral">Idle</span>
+          </div>
+          <p>Compares locked <code>/workers/secret-custodian.js</code> (<code>fit</code>) vs permissive <code>/workers/secret-custodian-permissive.js</code> (<code>unfit</code>) and runs full canary regex scan.</p>
+          <button type="button" id="attack-btn-6" class="secondary-btn">Run Attack #6 (CSP + Scan)</button>
+        </article>
+      </div>
+
+      <div class="attack-result-grid">
+        <div class="attack-pane">
+          <h3 class="sub-heading">Live Attack &amp; Rejection Trace</h3>
+          <pre tabindex="0" class="code-view wire-pre"><code id="attack-output" data-lang="wire">Run any attack button above to inspect live HTTP/MCP rejections and DO SQLite receipts.</code></pre>
+        </div>
+        <div class="attack-pane">
+          <h3 class="sub-heading">Automated Canary Leak Scanner</h3>
+          <div class="canary-summary-box" aria-live="polite">
+            <div class="canary-stat-row">
+              <span>Scanner Verdict</span>
+              <strong id="canary-verdict-text">CANARY_CLEAN (0 leaks)</strong>
+            </div>
+            <div class="canary-stat-row">
+              <span>DO Canary Fingerprint</span>
+              <code id="canary-fp-text">loading…</code>
+            </div>
+            <div class="canary-stat-row">
+              <span>Samples Scanned</span>
+              <code id="canary-samples-text">0 client / 0 server</code>
+            </div>
+            <div class="canary-stat-row">
+              <span>Bytes Inspected</span>
+              <code id="canary-bytes-text">0 B</code>
+            </div>
+            <div class="canary-stat-row">
+              <span>Patterns Checked</span>
+              <code id="canary-patterns-text">exact, base64, suffix, regex</code>
+            </div>
+          </div>
+          <pre tabindex="0" class="code-view compact-pre"><code id="canary-scan-output" data-lang="json">Canary scan results appear here after any attack or manual scan.</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="workbench-grid" aria-label="Dual P-256 custody and narrow MCP console">
+      <div class="workbench-col">
+        <article class="panel" aria-labelledby="custody-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="custody-heading">Dual P-256 Key Custody &amp; Delegation Enrollment</h2>
+              <p class="panel-sub">Browser WebCrypto non-extractable keys enrolled in DO SQLite <code>CustodianLedger</code></p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="mint-keys-btn" class="secondary-btn">Mint New Keypairs</button>
+              <button type="button" id="bump-epoch-btn" class="danger-btn">Bump Epoch (Revoke All)</button>
+              <button type="button" id="reset-do-btn" class="secondary-btn">Reset DO Ledger</button>
+            </div>
+          </div>
+
+          <div class="key-grid">
+            <div class="key-card">
+              <span class="key-role">HumanApprovalKey (Delegator)</span>
+              <code id="human-fp" class="key-fp">Not generated</code>
+              <span id="human-key-meta" class="key-meta">ECDSA P-256 · extractable: false</span>
+            </div>
+            <div class="key-card">
+              <span class="key-role">AgentSessionKey (Possession)</span>
+              <code id="agent-fp" class="key-fp">Not generated</code>
+              <span id="agent-key-meta" class="key-meta">ECDSA P-256 · extractable: false</span>
+            </div>
+          </div>
+
+          <form id="enroll-form" class="form-grid">
+            <div class="field full-span">
+              <label>Allowed Fixed Operations (signed into <code>humanProof</code>)</label>
+              <div class="ops-checkboxes">
+                <label class="checkbox-label">
+                  <input type="checkbox" name="allowedOps" value="github.user.read@v1" checked>
+                  <span>github.user.read@v1</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" name="allowedOps" value="repo.release.list@v1" checked>
+                  <span>repo.release.list@v1</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" name="allowedOps" value="inference.summary.run@v1" checked>
+                  <span>inference.summary.run@v1</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="enroll-max-calls">Max Calls Budget</label>
+              <input id="enroll-max-calls" name="maxCalls" type="number" min="1" max="50" value="10" required>
+            </div>
+
+            <div class="field">
+              <label for="enroll-ttl">TTL (seconds)</label>
+              <input id="enroll-ttl" name="ttlSeconds" type="number" min="30" max="3600" value="600" required>
+            </div>
+
+            <div class="field full-span">
+              <label for="enroll-label">Delegation Label</label>
+              <input id="enroll-label" name="label" type="text" maxlength="48" value="browser-agent-session">
+            </div>
+
+            <div class="form-actions full-span">
+              <button type="submit" class="primary-btn">Sign humanProof &amp; Enroll in DO SQLite</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="panel" aria-labelledby="worker-csp-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="worker-csp-heading">Browser Worker CSP Self-Check</h2>
+              <p class="panel-sub">Dedicated Worker verifies <code>securitypolicyviolation.originalPolicy</code> before holding <code>AgentSessionKey</code></p>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="recheck-locked-worker-btn" class="secondary-btn">Test Locked Worker</button>
+              <button type="button" id="recheck-permissive-worker-btn" class="secondary-btn">Test Permissive Worker</button>
+            </div>
+          </div>
+          <pre tabindex="0" class="code-view compact-pre"><code id="worker-csp-output" data-lang="json">Running initial CSP self-check in /workers/secret-custodian.js…</code></pre>
+        </article>
+      </div>
+
+      <div class="workbench-col">
+        <article class="panel" aria-labelledby="mcp-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="mcp-heading">Narrow 4-Tool MCP Gateway Console</h2>
+              <p class="panel-sub">Live Streamable HTTP <code>POST /mcp</code> (<code>2025-03-26</code>) — strictly 4 fixed tools, zero generic proxy</p>
+            </div>
+            <button type="button" id="mcp-list-tools-btn" class="secondary-btn">tools/list</button>
+          </div>
+
+          <div class="tool-tabs" role="tablist" aria-label="Fixed MCP tools">
+            <button type="button" class="tool-tab" data-tool="search_capabilities" role="tab" aria-selected="false">1. search_capabilities</button>
+            <button type="button" class="tool-tab" data-tool="describe_operation" role="tab" aria-selected="false">2. describe_operation</button>
+            <button type="button" class="tool-tab" data-tool="connection_status" role="tab" aria-selected="false">3. connection_status</button>
+            <button type="button" class="tool-tab is-active" data-tool="invoke_operation" role="tab" aria-selected="true">4. invoke_operation</button>
+          </div>
+
+          <form id="mcp-form" class="form-grid">
+            <div class="field full-span" id="mcp-query-field" hidden>
+              <label for="mcp-search-query">Search Query (<code>search_capabilities</code>)</label>
+              <input id="mcp-search-query" type="text" placeholder="github, release, or deepseek">
+            </div>
+
+            <div class="field full-span" id="mcp-op-field">
+              <label for="mcp-op-select">Fixed Operation ID</label>
+              <select id="mcp-op-select">
+                <option value="repo.release.list@v1" selected>repo.release.list@v1 (GET GitHub releases)</option>
+                <option value="github.user.read@v1">github.user.read@v1 (GET GitHub user, empty args)</option>
+                <option value="inference.summary.run@v1">inference.summary.run@v1 (POST pinned deepseek-v4-flash)</option>
+              </select>
+            </div>
+
+            <div class="field full-span" id="mcp-args-field">
+              <label for="mcp-args-json">Exact Signed <code>argsJson</code> Bytes (hashed into <code>agentProof.digestHex</code>)</label>
+              <textarea id="mcp-args-json" rows="3">{"repo":"aifocus","limit":2}</textarea>
+            </div>
+
+            <div class="field full-span" id="mcp-transport-field">
+              <label for="mcp-transport-select">Signing &amp; Dispatch Path</label>
+              <select id="mcp-transport-select">
+                <option value="worker-mcp" selected>Locked Worker (/workers/secret-custodian.js) -> POST /mcp</option>
+                <option value="page-rest">Page WebCrypto -> REST mirror POST /api/invoke</option>
+              </select>
+            </div>
+
+            <div class="form-actions full-span">
+              <button type="submit" id="mcp-submit-btn" class="primary-btn">Execute MCP Tool Call</button>
+            </div>
+          </form>
+
+          <div class="probe-result" aria-live="polite">
+            <div class="probe-result-bar">
+              <span id="mcp-status-pill" class="pill pill-neutral">No MCP call yet</span>
+              <span id="mcp-meta-label" class="mono-label">POST /mcp</span>
+            </div>
+            <div id="mcp-headers-grid" class="headers-grid"></div>
+            <pre tabindex="0" class="code-view wire-pre"><code id="mcp-response-body" data-lang="json">Select a tool above and click "Execute MCP Tool Call" to inspect live JSON-RPC 2.0 responses.</code></pre>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="inspector-section" aria-labelledby="inspector-heading">
+      <div class="section-header">
+        <h2 id="inspector-heading">Wire, Proof Envelope &amp; DO SQLite Ledger Inspector</h2>
+        <span id="ledger-summary-label" class="mono-label">DO SQLite loading…</span>
+      </div>
+
+      <div class="accordion-group">
+        <details class="inspector-details" name="ledger" open>
+          <summary>1. Durable Object SQLite Audit Log &amp; Active Delegations</summary>
+          <div class="details-body">
+            <div class="inspector-toolbar">
+              <span id="audit-count-label" class="mono-label">0 receipts in CustodianLedger</span>
+              <button type="button" id="refresh-ledger-btn" class="secondary-btn">Refresh DO State</button>
+            </div>
+            <div class="table-wrap">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Decision</th>
+                    <th scope="col">HTTP</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Tool / Op</th>
+                    <th scope="col">Epoch</th>
+                    <th scope="col">Canary</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+
+        <details class="inspector-details" name="ledger">
+          <summary>2. Last Dual P-256 Proof Envelope (humanProof + agentProof)</summary>
+          <div class="details-body">
+            <div class="inspector-split">
+              <div>
+                <h3 class="sub-heading">Human Delegation Proof (signed by HumanApprovalKey)</h3>
+                <pre tabindex="0" class="code-view compact-pre"><code id="human-proof-view" data-lang="json">Enroll a delegation to inspect humanProof.</code></pre>
+              </div>
+              <div>
+                <h3 class="sub-heading">Agent Invocation Proof (signed by AgentSessionKey)</h3>
+                <pre tabindex="0" class="code-view compact-pre"><code id="agent-proof-view" data-lang="json">Invoke an operation to inspect byte-bound agentProof and SHA-256 digest.</code></pre>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="inspector-details" name="ledger">
+          <summary>3. Live HTTP / MCP Wire Transcript</summary>
+          <div class="details-body">
+            <div class="inspector-toolbar">
+              <span id="wire-count-label" class="mono-label">0 wire events</span>
+              <button type="button" id="clear-wire-btn" class="secondary-btn">Clear Transcript</button>
+            </div>
+            <pre tabindex="0" class="code-view wire-pre"><code id="wire-log-output" data-lang="wire">Wire transcript populates as you enroll, invoke, or run red-team probes.</code></pre>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="concept-grid" aria-label="Core architecture concepts">
+      <article class="concept-card">
+        <h2>1. The Problem</h2>
+        <p>
+          Generic API proxies and raw bearer tokens inside agent runtimes give prompt-injected sessions ambient access to arbitrary endpoints, HTTP methods, and headers—and leak credentials through tool outputs or error traces.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>2. The Goal</h2>
+        <p>
+          Reduce the agent interface to four fixed MCP tools (<code>search_capabilities</code>, <code>describe_operation</code>, <code>connection_status</code>, <code>invoke_operation</code>) where every call requires distinct human delegation and per-call agent P-256 proofs.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>3. How It Works</h2>
+        <p>
+          A dedicated browser Worker self-checks its <code>Content-Security-Policy</code> via <code>securitypolicyviolation</code> before holding <code>AgentSessionKey</code>. The Cloudflare Durable Object verifies both P-256 signatures, active <code>revocationEpoch</code>, and SQLite <code>consumed_nonces</code> before injecting <code>UPSTREAM_CANARY_TOKEN</code> inside a fixed connector.
+        </p>
+      </article>
+    </section>
+
+    <figure class="diagram-card" aria-labelledby="arch-title">
+      <div class="arch-head">
+        <span class="arch-kicker">Architecture</span>
+        <span id="arch-title" class="arch-heading">Dual P-256 proof custody, Worker CSP self-check &amp; DO SQLite narrow MCP gateway</span>
+      </div>
+
+      <div class="arch-origin-zone">
+        <div class="arch-zone-label">Browser Origin · Non-extractable P-256 keys &amp; CSP-verified Dedicated Worker</div>
+        <div class="arch-flow">
+          <section class="arch-node arch-node-client" aria-label="Browser key custody">
+            <span class="arch-node-tag">Dual Key Custody</span>
+            <h3 class="arch-node-title">HumanApprovalKey + CSP-Locked Worker <code class="arch-inline-file">/workers/secret-custodian.js</code></h3>
+            <code class="arch-code-pill">CSP: default-src 'none'; script-src 'self'; connect-src 'self'</code>
+            <ul class="arch-bullets">
+              <li><strong>CSP self-check:</strong> fetches <code>https://example.invalid/...</code> and verifies <code>securitypolicyviolation.originalPolicy</code> before accepting <code>AgentSessionKey</code></li>
+              <li><strong>HumanApprovalKey:</strong> signs <code>{ agentJwkThumbprint, allowedOps, maxCalls, epoch, exp }</code></li>
+              <li><strong>AgentSessionKey:</strong> signs SHA-256 digest of <code>{ opId, argsJson, nonce, epoch, ts }</code></li>
+            </ul>
+          </section>
+
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">POST /mcp</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <section class="arch-node arch-node-broker" aria-label="Durable Object CustodianLedger">
+            <span class="arch-node-tag">Durable Object SQLite</span>
+            <h3 class="arch-node-title">CustodianLedger <code class="arch-inline-file">src/custodian-ledger.ts</code></h3>
+            <ol class="arch-steps">
+              <li>Reject arbitrary URLs/headers (<code>403 ARBITRARY_TARGET_FORBIDDEN</code>) and key collapse (<code>403 KEY_COLLAPSE_FORBIDDEN</code>)</li>
+              <li>Verify WebCrypto ECDSA P-256 <code>humanProof</code> + recomputed SHA-256 <code>agentProof</code> (<code>401 PROOF_DIGEST_MISMATCH</code>)</li>
+              <li>Enforce active <code>revocationEpoch</code> (<code>401 EPOCH_REVOKED</code>) and atomic SQLite <code>consumed_nonces</code> (<code>409 NONCE_REPLAYED</code>)</li>
+              <li>Inject <code>UPSTREAM_CANARY_TOKEN</code> strictly inside fixed connector &amp; scan response</li>
+            </ol>
+            <p class="arch-footnote">Only 4 fixed MCP tools exposed: <code>search_capabilities</code>, <code>describe_operation</code>, <code>connection_status</code>, <code>invoke_operation</code>.</p>
+          </section>
+
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Gate Result</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="arch-outcomes" aria-label="Custodian gateway outcomes">
+            <section class="arch-node arch-node-allow" aria-label="Allowed fixed operation">
+              <span class="arch-status arch-status-allow">200 ALLOW</span>
+              <h3 class="arch-node-title">Fixed Connector Projection</h3>
+              <code class="arch-code-pill arch-code-allow">UPSTREAM_CANARY_TOKEN stays inside DO SQLite</code>
+              <div class="arch-chip-row" aria-label="Custodian response headers">
+                <span class="arch-chip">X-Custodian-Decision: ALLOW</span>
+                <span class="arch-chip">X-Custodian-Canary-Clean: true</span>
+                <span class="arch-chip">MCP-Protocol-Version: 2025-03-26</span>
+              </div>
+            </section>
+
+            <section class="arch-node arch-node-deny" aria-label="Rejected red-team request">
+              <span class="arch-status arch-status-deny">401 / 403 / 409 DENY</span>
+              <h3 class="arch-node-title">Fail-Closed Rejection</h3>
+              <code class="arch-code-pill arch-code-deny">Zero secret material in error or audit receipt</code>
+              <p class="arch-note">Blocks URL/header injection, nonce replay, 1-byte tamper, stale epoch, key collapse, and unfit Worker CSP.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <section class="arch-worker-bar" aria-label="Cloudflare Edge Worker">
+        <div class="arch-worker-head">
+          <h3 class="arch-worker-title">Cloudflare Edge Worker <code class="arch-inline-file">src/worker.ts</code></h3>
+          <span class="arch-worker-badge">run_worker_first + DO SQLite</span>
+        </div>
+        <p class="arch-worker-desc">
+          Enforces strict page CSP (<code>frame-ancestors</code>), serves <code>/workers/secret-custodian.js</code> with locked Worker CSP (<code>connect-src 'self'</code>) and <code>/workers/secret-custodian-permissive.js</code> for Attack #6, and dispatches <code>/mcp</code> and <code>/api/*</code> to the <code>CustodianLedger</code> Durable Object.
+        </p>
+      </section>
+
+      <figcaption>
+        Cryptographic delegation, byte-bound digest verification, atomic SQLite nonce consumption, and canary secret custody run across real browser WebCrypto, Dedicated Worker CSP enforcement, and Cloudflare Durable Object SQLite storage.
+      </figcaption>
+    </figure>
+
+    <section id="developer-code" class="dev-blueprint" aria-label="How this lab is set up and developer code blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">How This Is Set Up</span>
+        <h2>Narrow 4-Tool Custody Boundary &amp; Dual P-256 Proof Wiring</h2>
+        <p class="blueprint-intro">Replacing generic bearer-token proxies with fixed typed operations, dual ECDSA P-256 proofs verified in a Durable Object SQLite ledger, and a browser Worker that validates its own CSP before handling session keys.</p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/src/custodian-ledger.ts" target="_blank" rel="noopener noreferrer">src/custodian-ledger.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/src/crypto-proofs.ts" target="_blank" rel="noopener noreferrer">src/crypto-proofs.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/src/mcp-handler.ts" target="_blank" rel="noopener noreferrer">src/mcp-handler.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/public/workers/secret-custodian.js" target="_blank" rel="noopener noreferrer">public/workers/secret-custodian.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway/blob/main/public/lib/custodian-crypto.js" target="_blank" rel="noopener noreferrer">public/lib/custodian-crypto.js</a>
+        </div>
+      </div>
+
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Generic bearer proxy (over-privileged)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Ambient API key + arbitrary request surface:
+// Prompt injection can call any URL or leak Authorization header
+await fetch(agentProvidedUrl, {
+  method: agentProvidedMethod,
+  headers: { Authorization: `Bearer ${process.env.PROVIDER_KEY}` },
+  body: agentProvidedBody,
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">Custodian Narrow 4-Tool MCP + Dual P-256</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Fixed opId + human delegation proof + byte-bound agent digest:
+await fetch("/mcp", {
+  method: "POST",
+  body: JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: {
+      name: "invoke_operation",
+      arguments: { delegationId, opId: "repo.release.list@v1",
+        argsJson, humanPublicJwk, agentPublicJwk, humanProof, agentProof }
+    }
+  })
+});</code></pre>
+        </div>
+      </div>
+
+      <details class="blueprint-details">
+        <summary>Worker CSP Self-Check Pattern (public/workers/secret-custodian.js)</summary>
+        <p class="blueprint-setup-note">Modeled directly on <code>port-authority/sites/router/call-worker.js</code>: the worker probes a cross-origin URL that its own <code>connect-src 'self'</code> policy must block and verifies <code>event.originalPolicy</code> before holding <code>AgentSessionKey</code>.</p>
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">const EXPECTED_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'";
+self.addEventListener("securitypolicyviolation", (event) =&gt; {
+  const observed = normalizePolicy(event.originalPolicy);
+  if (observed === EXPECTED_CSP) {
+    isFit = true;
+    self.postMessage({ t: "fit", observedPolicy: observed });
+  }
+}, { once: true });
+fetch("https://example.invalid/csp-self-check-expected-to-be-blocked-external");</code></pre>
+      </details>
+
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Caller-selected URLs, arbitrary HTTP methods/headers, raw provider tokens inside agent prompts/memory, and silent single-key collapse.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>RFC 7638 distinct key thumbprints, SHA-256 byte-bound <code>argsJson</code> digests, atomic SQLite nonces, monotonic <code>revocationEpoch</code>, and Worker CSP self-verification.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Boundary limits</span>
+          <p>Revocation requires checking shared authoritative state (DO SQLite) on every invocation; offline bearer tokens cannot enforce instant epoch revocation or atomic single-use nonces.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        Custodian Narrow MCP Gateway · Cloudflare Workers + Durable Object SQLite + WebCrypto P-256 ·
+        <a href="https://github.com/PaulKinlan/custodian-narrow-mcp-gateway" target="_blank" rel="noopener noreferrer">Source Repository</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
