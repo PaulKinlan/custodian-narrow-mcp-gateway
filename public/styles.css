@@ -237,7 +237,9 @@
     font-weight: 500;
     line-height: 1.3;
     max-inline-size: 100%;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    flex-shrink: 0;
+    overflow-wrap: normal;
   }
 
   .pill-ok {
@@ -637,7 +639,8 @@
     font-family: var(--font-mono);
     font-size: 0.76rem;
     color: var(--ink);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .key-meta {
@@ -771,14 +774,16 @@
     font-size: 0.73rem;
     color: var(--ink);
     max-inline-size: 100%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .mono-label {
     font-family: var(--font-mono);
     font-size: 0.76rem;
     color: var(--ink-muted);
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   pre.code-view,
@@ -791,9 +796,12 @@
     font-family: var(--font-mono);
     font-size: 0.79rem;
     line-height: 1.5;
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: auto;
+    max-inline-size: 100%;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   pre.code-view code {
@@ -878,6 +886,8 @@
 
   .table-wrap {
     overflow-x: auto;
+    max-inline-size: 100%;
+    -webkit-overflow-scrolling: touch;
   }
 
   .audit-table {
@@ -889,10 +899,9 @@
   .audit-table th,
   .audit-table td {
     text-align: start;
-    padding: 0.45rem 0.5rem;
+    padding: 0.48rem 0.6rem;
     border-block-end: 1px solid var(--hairline);
     vertical-align: middle;
-    overflow-wrap: anywhere;
   }
 
   .audit-table th {
@@ -900,6 +909,38 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--ink-muted);
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .audit-table td {
+    overflow-wrap: break-word;
+    word-break: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .audit-table td:nth-child(1),
+  .audit-table td:nth-child(2),
+  .audit-table td:nth-child(3),
+  .audit-table td:nth-child(4),
+  .audit-table td:nth-child(6),
+  .audit-table td:nth-child(7) {
+    white-space: nowrap;
+  }
+
+  .audit-table td:nth-child(5) {
+    min-inline-size: 14rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .audit-table td:nth-child(8) {
+    min-inline-size: 18rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .concept-grid {
@@ -1051,7 +1092,8 @@
     font-size: 0.9rem;
     line-height: 1.3;
     color: var(--ink);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .arch-node-broker .arch-node-title {
@@ -1083,7 +1125,8 @@
     border: 1px solid var(--hairline);
     color: var(--ink);
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .arch-code-allow {
@@ -1114,7 +1157,8 @@
   .arch-footnote,
   .arch-note,
   .arch-worker-desc {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .arch-footnote {
@@ -1180,7 +1224,9 @@
     border-radius: 4px;
     font-family: var(--font-mono);
     font-size: 0.72rem;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    flex-shrink: 0;
+    overflow-wrap: normal;
   }
 
   .arch-worker-bar {
@@ -1224,7 +1270,7 @@
     }
   }
 
-  @container arch-diagram (min-width: 880px) {
+  @container arch-diagram (min-width: 960px) {
     .arch-flow {
       grid-template-columns: minmax(175px, 0.95fr) auto minmax(265px, 1.35fr) auto minmax(215px, 1.05fr);
       align-items: stretch;
@@ -1476,3 +1522,56 @@
 .hl-hdr { color: #5eead4; font-weight: 500; }
 .hl-ok { color: #4ade80; font-weight: 600; }
 .hl-deny { color: #fca5a5; font-weight: 600; }
+
+.section-subtitle {
+  margin-block: 0.25rem 0.85rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.glossary-panel {
+  margin-block: 1.25rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.glossary-panel > summary {
+  cursor: pointer;
+  padding: 0.8rem 1rem;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-block-end: 1px solid transparent;
+}
+
+.glossary-panel[open] > summary {
+  border-block-end-color: var(--hairline);
+}
+
+.glossary-list {
+  margin: 0;
+  padding: 0.9rem 1.1rem 1.05rem;
+}
+
+.glossary-list dt {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--ink);
+  margin-block-start: 0.75rem;
+}
+
+.glossary-list dt:first-child {
+  margin-block-start: 0;
+}
+
+.glossary-list dd {
+  margin: 0.2rem 0 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}

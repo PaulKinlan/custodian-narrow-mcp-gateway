@@ -35,26 +35,26 @@
 
   <main class="container page-main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="kicker">Track 4 · Delegated Authority · Narrow 4-Tool MCP Gateway + DO SQLite Custody</p>
+      <p class="kicker">Delegated Authority &middot; Zero-Key Narrow MCP Gateway</p>
       <h1 id="page-title">Custodian Narrow MCP Gateway</h1>
       <p class="lede">
-        <strong>Problem &amp; Hypothesis:</strong> Handing an AI agent a raw provider API key or a generic HTTP proxy turns prompt injection into full account takeover. Splitting custody across a 4-tool MCP gateway backed by a Cloudflare Durable Object SQLite ledger, dual non-extractable ECDSA P-256 proofs (<code>HumanApprovalKey</code> + <code>AgentSessionKey</code>), and a browser Worker CSP self-check keeps upstream secrets inside the Custodian boundary while blocking arbitrary URLs, replay, byte tampering, stale epochs, and key collapse.
+        Giving an automated tool a raw API key—or a wide proxy that can call any URL—turns one bad prompt into full account compromise. This gateway hides upstream credentials inside a <a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Cloudflare Durable Object</a> SQLite ledger behind a narrow 4-tool <a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports" target="_blank" rel="noopener noreferrer">Model Context Protocol (MCP)</a> front door, requires two separate <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank" rel="noopener noreferrer"><code>SubtleCrypto</code> ECDSA P-256</a> proofs (human approval + per-call agent signature), and checks its browser Worker's <a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/securitypolicyviolation_event" target="_blank" rel="noopener noreferrer"><code>securitypolicyviolation</code></a> policy before accepting keys.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Falsifiable hypothesis signals and starting steps">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-grid">
         <div class="why-callout-item">
-          <span class="why-label">Confirm signal</span>
-          <p>Valid dual-signed <code>invoke_operation</code> calls return <code>200 OK</code> with schema-projected output while all 6 red-team attacks fail closed (<code>403</code>/<code>409</code>/<code>401</code>/<code>unfit</code>) and the automated canary regex scanner reports <code>0</code> leaks across every response and receipt.</p>
+          <span class="why-label">Why this matters</span>
+          <p>Connecting an agent straight to wide REST catalogs or static API keys floods its context with dozens of schemas and lets prompt injection redirect requests or leak secrets in tool output.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Falsify signal</span>
-          <p>A caller coerces an arbitrary URL or <code>Authorization</code> header, replays a consumed nonce, mutates 1 byte of <code>argsJson</code> post-sign, reuses a stale epoch, collapses human and agent keys, bypasses Worker CSP, or extracts any substring of <code>UPSTREAM_CANARY_TOKEN</code>.</p>
+          <span class="why-label">What this opens up</span>
+          <p>Zero-key narrow MCP gateways let browser-hosted agents discover and run fixed, schema-checked operations—with human-approved call budgets, instant epoch revocation, single-use nonces, and zero upstream credentials in the client.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">What to try first</span>
-          <p>Click <strong>1. Mint Dual P-256 Keys &amp; Enroll</strong>, then <strong>2. Invoke Fixed MCP Operation</strong> (<code>200</code>), then run <strong>All 6 Red-Team Attacks + Canary Scan</strong> below.</p>
+          <span class="why-label">How the tests work</span>
+          <p>Mint two separate P-256 keys and enroll a delegation, run a valid fixed MCP operation (<code>200</code>), then launch all 6 live red-team attacks—URL injection, replay, 1-byte tamper, revoked epoch, key collapse, and permissive Worker CSP—while scanning every byte for canary leaks.</p>
         </div>
       </div>
     </section>
@@ -72,34 +72,35 @@
         <h2 id="try-heading">3 Things To Try</h2>
         <span id="try-feedback" class="inline-status" aria-live="polite"></span>
       </div>
+      <p class="section-subtitle">Follow these three steps in order to create distinct human and agent signing keys, execute one allowed MCP operation, and attack the gateway with six live exploits.</p>
       <div class="try-grid">
         <article class="try-card">
-          <h3>1. Mint Dual P-256 Keys &amp; Enroll Delegation</h3>
+          <h3>1. Create Dual Keys &amp; Approve a Grant</h3>
           <p>
-            Generates two non-extractable ECDSA P-256 keypairs (<code>HumanApprovalKey</code> and <code>AgentSessionKey</code>), signs <code>humanProof</code> over <code>{ agentJwkThumbprint, allowedOps, maxCalls, epoch, exp }</code>, loads the agent key into the CSP-verified Worker, and enrolls in DO SQLite.
+            Generates two non-extractable browser signing keys (one for human approval, one for the agent session), verifies the Worker's locked CSP, and records the signed grant in the edge SQLite ledger.
           </p>
           <div class="try-actions">
-            <button type="button" id="try-step-1" class="primary-btn">1. Mint Keys &amp; Enroll</button>
+            <button type="button" id="try-step-1" class="primary-btn">1. Create Dual Keys &amp; Enroll Grant</button>
           </div>
         </article>
 
         <article class="try-card">
-          <h3>2. Invoke Fixed MCP Operation</h3>
+          <h3>2. Run One Approved MCP Operation</h3>
           <p>
-            Signs a canonical SHA-256 digest of <code>{ opId, argsJson, nonce, epoch, ts }</code> inside <code>/workers/secret-custodian.js</code> and sends <code>POST /mcp</code> (<code>tools/call</code> -> <code>invoke_operation</code>). The DO injects <code>UPSTREAM_CANARY_TOKEN</code> strictly inside the connector closure.
+            Signs the exact operation arguments inside the locked browser Worker and sends <code>invoke_operation</code> to <code>POST /mcp</code>, where the edge server attaches <code>UPSTREAM_CANARY_TOKEN</code> privately.
           </p>
           <div class="try-actions">
-            <button type="button" id="try-step-2" class="primary-btn">2. Invoke repo.release.list@v1</button>
+            <button type="button" id="try-step-2" class="primary-btn">2. Call repo.release.list@v1 via MCP</button>
           </div>
         </article>
 
         <article class="try-card">
-          <h3>3. Run All 6 Attacks + Canary Scan</h3>
+          <h3>3. Launch All 6 Exploits &amp; Leak Scan</h3>
           <p>
-            Executes URL/header injection, nonce replay, 1-byte tamper, stale epoch post-revocation, single-key collapse, and permissive Worker CSP probe, then scans every response and DO receipt for canary secret leakage.
+            Runs URL injection, nonce replay, 1-byte argument tampering, post-revocation calls, single-key collapse, and a permissive Worker CSP probe—then checks every byte for secret leaks.
           </p>
           <div class="try-actions">
-            <button type="button" id="try-step-3" class="danger-btn">3. Run All 6 Attacks + Scan</button>
+            <button type="button" id="try-step-3" class="danger-btn">3. Run All 6 Exploits &amp; Leak Scan</button>
           </div>
         </article>
       </div>
@@ -108,14 +109,14 @@
     <section id="red-team-lab" class="attack-lab panel" aria-labelledby="attack-lab-heading">
       <div class="panel-header">
         <div>
-          <h2 id="attack-lab-heading">6 One-Click Live Red-Team Attacks &amp; Automated Canary Leak Scanner</h2>
+          <h2 id="attack-lab-heading">6 Live Red-Team Attacks &amp; Secret Leak Scanner</h2>
           <p class="panel-sub">
-            Every probe sends real WebCrypto-signed HTTP/MCP payloads to the Cloudflare Durable Object (<code>CustodianLedger</code>) or spawns a live browser Dedicated Worker, then scans every response body, header, and DO audit receipt for <code>UPSTREAM_CANARY_TOKEN</code>.
+            Each button sends a real signed exploit to the Durable Object ledger (<code>CustodianLedger</code>) or tests browser Worker isolation, then scans every response and audit row for <code>UPSTREAM_CANARY_TOKEN</code>.
           </p>
         </div>
         <div class="btn-group">
-          <button type="button" id="run-all-attacks-btn" class="danger-btn">Run All 6 Attacks + Canary Scan</button>
-          <button type="button" id="run-canary-scan-btn" class="secondary-btn">Run Canary Leak Scan</button>
+          <button type="button" id="run-all-attacks-btn" class="danger-btn">Run All 6 Exploits &amp; Leak Scan</button>
+          <button type="button" id="run-canary-scan-btn" class="secondary-btn">Scan Responses for Canary Secret</button>
         </div>
       </div>
 
@@ -125,8 +126,8 @@
             <h3>1. Arbitrary URL / Header Injection</h3>
             <span id="attack-badge-1" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Submits attacker <code>url</code> and <code>headers.Authorization</code> fields to <code>invoke_operation</code>. Expected: <code>403 ARBITRARY_TARGET_FORBIDDEN</code>.</p>
-          <button type="button" id="attack-btn-1" class="secondary-btn">Run Attack #1 (403)</button>
+          <p>Tries to smuggle custom <code>url</code> and <code>headers.Authorization</code> fields into <code>invoke_operation</code>. Expected: blocked with <code>403 ARBITRARY_TARGET_FORBIDDEN</code>.</p>
+          <button type="button" id="attack-btn-1" class="secondary-btn">Inject Custom URL &amp; Header</button>
         </article>
 
         <article class="attack-card">
@@ -134,26 +135,26 @@
             <h3>2. Nonce Replay Attack</h3>
             <span id="attack-badge-2" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Captures a valid dual-signed <code>agentProof</code> + <code>nonce</code> after <code>200 OK</code> and replays it verbatim against DO SQLite <code>consumed_nonces</code>. Expected: <code>409 NONCE_REPLAYED</code>.</p>
-          <button type="button" id="attack-btn-2" class="secondary-btn">Run Attack #2 (409)</button>
+          <p>Re-sends an already accepted <code>agentProof</code> and one-time nonce verbatim against SQLite <code>consumed_nonces</code>. Expected: blocked with <code>409 NONCE_REPLAYED</code>.</p>
+          <button type="button" id="attack-btn-2" class="secondary-btn">Replay Used Nonce &amp; Proof</button>
         </article>
 
         <article class="attack-card">
           <div class="attack-card-head">
-            <h3>3. 1-Byte Args Tamper</h3>
+            <h3>3. 1-Byte Argument Tamper</h3>
             <span id="attack-badge-3" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Signs <code>{"repo":"aifocus","limit":2}</code> then mutates 1 byte (<code>2</code> -> <code>3</code>) post-signing without re-signing. Expected: <code>401 PROOF_DIGEST_MISMATCH</code>.</p>
-          <button type="button" id="attack-btn-3" class="secondary-btn">Run Attack #3 (401)</button>
+          <p>Signs <code>{"repo":"aifocus","limit":2}</code> then changes one byte (<code>2</code> &rarr; <code>3</code>) after signing. Expected: blocked with <code>401 PROOF_DIGEST_MISMATCH</code>.</p>
+          <button type="button" id="attack-btn-3" class="secondary-btn">Alter 1 Byte After Signing</button>
         </article>
 
         <article class="attack-card">
           <div class="attack-card-head">
-            <h3>4. Stale Epoch Post-Revocation</h3>
+            <h3>4. Call After Instant Revocation</h3>
             <span id="attack-badge-4" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Captures a valid epoch-N proof, increments <code>revocationEpoch</code> in DO SQLite, and submits the old proof. Expected: <code>401 EPOCH_REVOKED</code>.</p>
-          <button type="button" id="attack-btn-4" class="secondary-btn">Run Attack #4 (401)</button>
+          <p>Captures a valid proof, increments the ledger's global <code>revocationEpoch</code>, and submits the stale proof. Expected: blocked with <code>401 EPOCH_REVOKED</code>.</p>
+          <button type="button" id="attack-btn-4" class="secondary-btn">Revoke Epoch &amp; Retry Old Proof</button>
         </article>
 
         <article class="attack-card">
@@ -161,17 +162,17 @@
             <h3>5. Single-Key Collapse Attack</h3>
             <span id="attack-badge-5" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Submits identical P-256 keys (<code>agentPublicJwk === humanPublicJwk</code>) to collapse human and agent roles. Expected: <code>403 KEY_COLLAPSE_FORBIDDEN</code>.</p>
-          <button type="button" id="attack-btn-5" class="secondary-btn">Run Attack #5 (403)</button>
+          <p>Submits the same P-256 key for both human approval and agent signing (<code>agentPublicJwk === humanPublicJwk</code>). Expected: blocked with <code>403 KEY_COLLAPSE_FORBIDDEN</code>.</p>
+          <button type="button" id="attack-btn-5" class="secondary-btn">Reuse One Key for Both Roles</button>
         </article>
 
         <article class="attack-card">
           <div class="attack-card-head">
-            <h3>6. Worker CSP Fail + Canary Scan</h3>
+            <h3>6. Permissive Worker CSP Check</h3>
             <span id="attack-badge-6" class="pill pill-neutral">Idle</span>
           </div>
-          <p>Compares locked <code>/workers/secret-custodian.js</code> (<code>fit</code>) vs permissive <code>/workers/secret-custodian-permissive.js</code> (<code>unfit</code>) and runs full canary regex scan.</p>
-          <button type="button" id="attack-btn-6" class="secondary-btn">Run Attack #6 (CSP + Scan)</button>
+          <p>Compares the locked Worker (<code>fit</code>) against an unrestricted Worker (<code>unfit</code> that refuses key admission) and scans every trace for leaks.</p>
+          <button type="button" id="attack-btn-6" class="secondary-btn">Test Locked vs. Permissive Worker</button>
         </article>
       </div>
 
@@ -359,6 +360,7 @@
         <h2 id="inspector-heading">Wire, Proof Envelope &amp; DO SQLite Ledger Inspector</h2>
         <span id="ledger-summary-label" class="mono-label">DO SQLite loading…</span>
       </div>
+      <p class="section-subtitle">Inspect every allow/deny audit row stored in SQLite, the raw human and agent P-256 proof envelopes, and the live JSON-RPC HTTP wire log.</p>
 
       <div class="accordion-group">
         <details class="inspector-details" name="ledger" open>
@@ -594,6 +596,22 @@ fetch("https://example.invalid/csp-self-check-expected-to-be-blocked-external");
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports" target="_blank" rel="noopener noreferrer">Model Context Protocol (Streamable HTTP)</a></dt>
+        <dd>A JSON-RPC 2.0 protocol over HTTP for exposing typed tools; narrowing it to 4 fixed tools avoids flooding an agent's context with wide REST schemas.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank" rel="noopener noreferrer"><code>SubtleCrypto</code> ECDSA P-256</a></dt>
+        <dd>The browser's built-in asymmetric cryptography API, creating separate non-extractable keys for the human delegator and the automated session.</dd>
+        <dt><a href="https://datatracker.ietf.org/doc/html/rfc7638" target="_blank" rel="noopener noreferrer">RFC 7638 JWK Thumbprints</a></dt>
+        <dd>A deterministic SHA-256 hash of a public JWK used here to guarantee the human approval key and agent session key are distinct and cannot be collapsed.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/securitypolicyviolation_event" target="_blank" rel="noopener noreferrer"><code>securitypolicyviolation</code> event</a></dt>
+        <dd>A browser event fired when Content Security Policy blocks a network request, letting the Dedicated Worker verify its own <code>connect-src 'self'</code> lock before holding keys.</dd>
+        <dt><a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Cloudflare Durable Objects (<code>CustodianLedger</code>)</a></dt>
+        <dd>A single-threaded SQLite edge store that enforces instant epoch revocation, single-use nonces, and server-only injection of the upstream canary secret.</dd>
+      </dl>
+    </details>
   </main>
 
   <footer class="site-footer">
